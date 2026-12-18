@@ -38,7 +38,7 @@ jobs:
       - run: npm run test:integration
       - run: npm run build
       - name: Audit production dependencies
-        run: npm audit --omit=dev
+        run: node scripts/audit-check.mjs
 
   test:
     runs-on: macos-latest
