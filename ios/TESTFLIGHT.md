@@ -26,8 +26,8 @@ checks; internal availability does not establish them.
 ## Apple and GitHub setup
 
 - Apple team: `V6JPQCD336`; bundle and callback scheme: `com.jimgreco.doorstep`.
-- Version: 1.4; minimum iOS 18.0; one iPhone app target, no extension or additional
-  signing capabilities. Google login uses the server's existing web OAuth flow.
+- Version: 1.4; minimum iOS 18.0; one iPhone app target with the push
+  notification capability (`aps-environment`), no extension. Google login uses the server's existing web OAuth flow.
 - App Store Connect: [PorchPong Package Tracker, 6813927476](https://appstoreconnect.apple.com/apps/6813927476/testflight/ios).
   The explicit identifier and Owner internal group were created on Apple’s website;
   automatic distribution is enabled. Its two existing testers are Jim and Rachel;
