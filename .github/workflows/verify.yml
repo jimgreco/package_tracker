@@ -70,20 +70,16 @@ jobs:
     needs: changes
     # Runs unless detection said it is safe to skip, so a failed detection never skips.
     if: ${{ !cancelled() && needs.changes.outputs.ios != 'false' }}
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - name: Select Xcode 26
+      - name: Select Xcode 27
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          candidates=(/Applications/Xcode_26*.app /Applications/Xcode-26*.app)
-          [ ${#candidates[@]} -gt 0 ] || candidates=(/Applications/Xcode.app)
-          selected=$(printf '%s\n' "${candidates[@]}" | sort -V | tail -1)
-          test -d "$selected"
-          sudo xcode-select -s "$selected/Contents/Developer"
-          xcodebuild -version
+          # The image's default is its newest released Xcode, never a beta.
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version | grep '^Xcode 27'
       - name: Pick an iPhone simulator
         id: simulator
         run: |
