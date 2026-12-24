@@ -1,5 +1,10 @@
 import * as cheerio from "cheerio";
 import { z } from "zod";
+import {
+  HTML_LIMITS,
+  htmlOutsideLimits,
+  plainTextFromHtml,
+} from "./html-limits";
 import { AiResponseError, hasAiKey, structuredJson } from "./ai-client";
 import { query, transaction, enqueue } from "./db";
 import { AppError, hash, safeUrl } from "./security";
@@ -18,7 +23,23 @@ import { trackingConfigured } from "./tracking-config";
 import { corroboratedOrderPrefix, orderNumberKey } from "./order-identity";
 const dateValue = (v: string | null) =>
   v && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
-export function cleanEmail(html: string, text: string) {
+const collectLinks = (candidates: Iterable<string>, limit: number) => {
+  const found = new Set<string>();
+  for (const candidate of candidates) {
+    const url = safeUrl(candidate.replace(/[),.;]+$/, ""));
+    if (url && found.add(url).size >= limit) break;
+  }
+  return [...found];
+};
+// Link targets read straight from the markup, for HTML that is not parsed.
+function* hrefsIn(html: string) {
+  for (const m of html.matchAll(/href\s*=\s*["']?(https:\/\/[^\s<>"']+)/gi))
+    yield m[1].replace(/&amp;/g, "&");
+}
+function* urlsIn(text: string) {
+  for (const m of text.matchAll(/https:\/\/[^\s<>"']+/g)) yield m[0];
+}
+function parseEmailHtml(html: string, text: string) {
   const $ = cheerio.load(html);
   $("script,style,iframe,object,form").remove();
   const textLinks = (text.match(/https:\/\/[^\s<>"']+/g) || []).map((x) =>
@@ -34,21 +55,21 @@ export function cleanEmail(html: string, text: string) {
       ].filter((x): x is string => !!x),
     ),
   ].slice(0, 100);
+  // The width that counts for a URL is the one on its first <img>, looked up
+  // once per URL: searching every image again for each image is quadratic.
+  const firstWidth = new Map<string, string | undefined>();
   const images = $("img")
-    .map((_, el) => ({
-      url: $(el).attr("src") || "",
-      alt: $(el).attr("alt") || "",
-    }))
+    .map((_, el) => {
+      const url = $(el).attr("src") || "";
+      if (!firstWidth.has(url)) firstWidth.set(url, $(el).attr("width"));
+      return { url, alt: $(el).attr("alt") || "" };
+    })
     .get()
     .filter(
       (x) =>
         x.url &&
         !/pixel|spacer|tracking|logo|banner/i.test(x.alt + " " + x.url) &&
-        Number(
-          $("img")
-            .filter((_, e) => $(e).attr("src") === x.url)
-            .attr("width") || 100,
-        ) > 5,
+        Number(firstWidth.get(x.url) || 100) > 5,
     )
     .slice(0, 30);
   $("br").replaceWith("\n");
@@ -57,6 +78,43 @@ export function cleanEmail(html: string, text: string) {
     text: (text.trim() || $.root().text()).slice(0, 100_000),
     links,
     images,
+  };
+}
+/**
+ * Text, links and images of an inbound email. The HTML is untrusted: when it is
+ * outside HTML_LIMITS, or the parser still runs out of stack, it is not parsed
+ * into a DOM. The message is kept, read from its text part or from the HTML
+ * with tags stripped, without images; `htmlSkipped` says why.
+ */
+export function cleanEmail(
+  html: string,
+  text: string,
+): {
+  text: string;
+  links: string[];
+  images: { url: string; alt: string }[];
+  htmlSkipped: string | null;
+} {
+  let htmlSkipped = htmlOutsideLimits(html);
+  if (!htmlSkipped) {
+    try {
+      return { ...parseEmailHtml(html, text), htmlSkipped: null };
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      htmlSkipped = "parser ran out of stack";
+    }
+  }
+  return {
+    text: (text.trim() || plainTextFromHtml(html)).slice(0, 100_000),
+    links: collectLinks(
+      (function* () {
+        yield* hrefsIn(html.slice(0, HTML_LIMITS.maxChars));
+        yield* urlsIn(text);
+      })(),
+      100,
+    ),
+    images: [],
+    htmlSkipped,
   };
 }
 export const postmarkSchema = z.object({
@@ -234,7 +292,7 @@ export function extractionPrompt(timeZone: string) {
     "",
     "## Is this a physical delivery?",
     'Decide this first. A receipt, an order ID, a billing address or the word "package" alone does not establish that anything tangible is moving.',
-    "- Not physical: iCloud+, Google One, Google Health Premium, Google Home Premium, app or software subscriptions, streaming plans, iTunes or Apple movie and TV downloads, theatre, cinema and event e-tickets, flights, reservations, and tax documents such as a Schedule K-1 package in an online portal. \"Ready to download\" or \"ready to view\" is not a physical pickup. Marketing offers and recommendations are not purchases.",
+    '- Not physical: iCloud+, Google One, Google Health Premium, Google Home Premium, app or software subscriptions, streaming plans, iTunes or Apple movie and TV downloads, theatre, cinema and event e-tickets, flights, reservations, and tax documents such as a Schedule K-1 package in an online portal. "Ready to download" or "ready to view" is not a physical pickup. Marketing offers and recommendations are not purchases.',
     "- Physical even with no tracking number or ship date: shoes awaiting dispatch, a wine order, a recurring coffee delivery, an Apple device, a Blu-ray disc. Do not reject a merchant, or every subscription, wholesale.",
     "- A carrier notice on its own establishes a physical delivery even when it names no items.",
     "- Mixed receipts: extract only the physical items and shipments, and leave digital items out of order items too.",
@@ -249,7 +307,7 @@ export function extractionPrompt(timeZone: string) {
     "",
     "## Dates and times",
     "- Forwarded or quoted email: find the original message's date and use it. The forwarding date is not the order or shipment date.",
-    "- Resolve relative dates (\"tomorrow\", \"next Tuesday\") only when the original message date gives an unambiguous anchor.",
+    '- Resolve relative dates ("tomorrow", "next Tuesday") only when the original message date gives an unambiguous anchor.',
     "- orderedAt and other date-only values use YYYY-MM-DD. shippedAt, statusAt and deliveredAt are ISO 8601 timestamps with an offset, or null when no trustworthy time is known.",
     "- An API-style midnight (T00:00:00) is a date, not a known delivery time. Never present it as a time.",
     "",
