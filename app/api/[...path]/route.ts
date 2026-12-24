@@ -111,7 +111,7 @@ async function handle(
       await query("SELECT 1");
       return json({
         status: "ok",
-        version: "1.4.0",
+        version: "1.5.0",
         build: process.env.APP_BUILD || "local",
         database: "ready",
       });
