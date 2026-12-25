@@ -40,7 +40,7 @@ npm run worker
 
 Open [PorchPong locally](http://127.0.0.1:4317).
 
-`setup:local` creates an ignored `.env`, random setup/encryption secrets, a dedicated PostgreSQL cluster in `.local/postgres` listening **only on 127.0.0.1:55439**, and the sample household. It does not access a shared PostgreSQL server. Local database authentication uses trust only on this loopback development cluster. Do not expose that cluster remotely.
+`setup:local` creates an ignored `.env`, a random encryption key, a dedicated PostgreSQL cluster in `.local/postgres` listening **only on 127.0.0.1:55439**, and the sample household. It does not access a shared PostgreSQL server. Local database authentication uses trust only on this loopback development cluster. Do not expose that cluster remotely.
 
 Running `db:seed` again refreshes only the fixed sample shipment dates. Your own manually added packages are preserved. `DEMO_MODE=true` permits the sample session only when `APP_URL` is loopback. Authenticated real accounts always take precedence over the sample session.
 
@@ -92,7 +92,7 @@ Message content is saved before its parse job is acknowledged. Duplicate webhook
 2. Choose a random `EASYPOST_WEBHOOK_SECRET` used here as the Basic authentication password.
 3. Register this webhook in the matching EasyPost mode:
    `https://easypost:SECRET@YOUR_HOST/api/webhooks/easypost`
-4. Keep the worker running. Adding a tracking number queues registration; supported active shipments are reconciled on the schedule described above.
+4. Keep the worker running. Carrier API tracking (EasyPost and direct FedEx) runs only for paid households assigned by a platform admin. For those, adding a tracking number queues registration; supported active shipments are reconciled on the schedule described above.
 
 This implementation uses EasyPost's documented **Basic authentication** option, not its HMAC option. Provider carrier coverage and data completeness vary. Unsupported trackers remain visible with their source link. A provider failure is displayed separately from the parcel's delivery status. Carrier timestamps cannot regress a completed delivery; protected manual estimates remain unchanged.
 
@@ -267,8 +267,8 @@ environment for both web and worker. Use an Apple **APNs signing key**, not the 
 Store Connect API key. PEM newlines can be represented with literal `\n`. Never put
 this key in Git, app resources, or images. The topic is `com.jimgreco.doorstep`.
 Debug builds use the APNs sandbox; Release/TestFlight builds use production. The
-release signing script enables the bundle's push capability and validates that the
-App Store profile has the production `aps-environment` entitlement.
+TestFlight release policy (`.github/scripts/release-policy.json`) pins the App Store
+profile with production push (`"push": "production"`).
 
 Status transitions create delivery records in the same database transaction.
 The worker queues delivery, retries failures, and rechecks membership, session,
