@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { STATUSES } from "./types";
+import { supportedTime } from "./calendar";
 export const estimateSchema = z
   .object({
     kind: z.enum(["date", "date_range", "window", "point", "deadline"]),
@@ -16,21 +17,27 @@ export const itemSchema = z
     imageUrl: z.string().max(2000).nullable(),
   })
   .strict();
+const timestampSchema = z.iso
+  .datetime({ offset: true })
+  .refine((value) => supportedTime(Date.parse(value)), "Unsupported date");
 export const noteSchema = z.string().trim().max(1000).nullable();
 export const manualSchema = z
   .object({
     merchant: z.string().trim().min(1).max(160),
     orderNumber: z.string().trim().max(200).nullable(),
-    orderedAt: z.iso.date().nullable(),
+    orderedAt: z.iso
+      .date()
+      .refine((value) => value >= "0001", "Unsupported date")
+      .nullable(),
     items: z.array(itemSchema).min(1).max(100),
     note: noteSchema.optional(),
     carrier: z.string().trim().max(80).nullable(),
     trackingNumber: z.string().trim().max(200).nullable(),
     trackingUrl: z.string().max(2000).nullable(),
     status: z.enum(STATUSES),
-    shippedAt: z.iso.datetime({ offset: true }).nullable(),
+    shippedAt: timestampSchema.nullable(),
     estimate: estimateSchema.nullable(),
-    deliveredAt: z.iso.datetime({ offset: true }).nullable(),
+    deliveredAt: timestampSchema.nullable(),
     manualOverride: z.boolean().optional(),
   })
   .strict();

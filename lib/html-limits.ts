@@ -101,9 +101,14 @@ export function plainTextFromHtml(html: string, maxChars = 100_000): string {
     out += "\n";
     i = gt + 1;
   }
-  return out
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim()
-    .slice(0, maxChars);
+  return (
+    out
+      // The lookbehind starts a match only at the beginning of a run of spaces;
+      // without it a long run not followed by a newline is rescanned from every
+      // position in it, which is quadratic.
+      .replace(/(?<![ \t])[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+      .slice(0, maxChars)
+  );
 }

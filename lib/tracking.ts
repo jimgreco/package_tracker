@@ -8,7 +8,7 @@ import { STATUSES } from "./types";
 import { trackingCarrier } from "./tracking-identity";
 import { fedexConfigured, isFedex } from "./tracking-config";
 import { fetchFedex } from "./fedex";
-import { instant } from "./calendar";
+import { instant, normalizeEstimate } from "./calendar";
 export const trackerSchema = z.object({
   id: z.string().startsWith("trk_"),
   tracking_code: z.string(),
@@ -162,13 +162,19 @@ export function carrierEstimate(t: Tracker, timeZone: string): Estimate | null {
   const raw = local || t.est_delivery_date;
   const day = raw?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
   if (!day) return null;
-  return {
-    kind: "date",
-    start: day,
-    end: null,
-    timeZone,
-    label: "Estimated by the carrier",
-  };
+  try {
+    // A placeholder such as 0000-00-00 is not a date; storing it would break
+    // the calendar export for this shipment.
+    return normalizeEstimate({
+      kind: "date",
+      start: day,
+      end: null,
+      timeZone,
+      label: "Estimated by the carrier",
+    });
+  } catch {
+    return null;
+  }
 }
 async function refreshFedex(id: string) {
   const { shipment: s, row } = await shipment(id);
