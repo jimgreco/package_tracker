@@ -370,12 +370,27 @@ export async function saveManual(
   if (idempotencyKey && !/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))
     throw new AppError("Invalid save attempt key.");
   const bodyHash = hash(JSON.stringify(v));
-  v.estimate = normalizeEstimate(v.estimate);
+  try {
+    v.estimate = normalizeEstimate(v.estimate);
+  } catch (error) {
+    // Temporal reports impossible dates and daylight-saving gaps or overlaps
+    // as a RangeError with wording meant for developers.
+    throw new AppError(
+      error instanceof RangeError || !(error instanceof Error)
+        ? "Enter a real delivery date and time. A time skipped or repeated by a daylight saving change cannot be used."
+        : error.message,
+    );
+  }
   if (v.trackingUrl && !safeUrl(v.trackingUrl))
     throw new AppError("Tracking links must use HTTPS.");
   // User-provided images are only references to already-stored household assets.
   for (const item of v.items) {
-    if (item.imageUrl && !/^\/api\/assets\/[0-9a-f-]{36}$/.test(item.imageUrl))
+    if (
+      item.imageUrl &&
+      !/^\/api\/assets\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(
+        item.imageUrl,
+      )
+    )
       item.imageUrl = null;
     else if (item.imageUrl) {
       const [asset] = await query(

@@ -79,6 +79,15 @@ export function safeUrl(value: string | null | undefined): string | null {
     return null;
   }
 }
+// PostgreSQL text and jsonb cannot store U+0000. Drop it from untrusted
+// strings instead of failing the request or job that carries them.
+const dropNul = (_key: string, value: unknown) =>
+  typeof value === "string" && value.includes("\u0000")
+    ? value.replaceAll("\u0000", "")
+    : value;
+export function withoutNul<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value), dropNul);
+}
 export async function jsonBody(req: Request, max = 100_000) {
   if (Number(req.headers.get("content-length") || 0) > max)
     throw new AppError("This message is too large.", 413);
@@ -97,7 +106,7 @@ export async function jsonBody(req: Request, max = 100_000) {
     chunks.push(value);
   }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"), dropNul);
   } catch {
     throw new AppError("Invalid JSON.");
   }

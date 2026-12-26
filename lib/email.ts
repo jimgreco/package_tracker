@@ -7,9 +7,9 @@ import {
 } from "./html-limits";
 import { AiResponseError, hasAiKey, structuredJson } from "./ai-client";
 import { query, transaction, enqueue } from "./db";
-import { AppError, hash, safeUrl } from "./security";
+import { AppError, hash, safeUrl, withoutNul } from "./security";
 import { extractionSchema, type Extracted } from "./validation";
-import { normalizeEstimate } from "./calendar";
+import { normalizeEstimate, supportedTime } from "./calendar";
 import { safeImageDownload, storeImage } from "./storage";
 import type { Item } from "./types";
 import type { PoolClient } from "pg";
@@ -21,12 +21,19 @@ import {
 } from "./tracking-identity";
 import { trackingConfigured } from "./tracking-config";
 import { corroboratedOrderPrefix, orderNumberKey } from "./order-identity";
-const dateValue = (v: string | null) =>
-  v && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
+const dateValue = (v: string | null) => {
+  const time = v ? Date.parse(v) : NaN;
+  return supportedTime(time) ? new Date(time).toISOString() : null;
+};
+// Sentence punctuation after a link. The lookbehind starts a match only at the
+// beginning of a run, so a long run inside a URL is scanned once, not once per
+// character.
+const TRAILING_PUNCTUATION = /(?<![),.;])[),.;]+$/;
+const dropNul = (value: string) => value.replaceAll("\u0000", "");
 const collectLinks = (candidates: Iterable<string>, limit: number) => {
   const found = new Set<string>();
   for (const candidate of candidates) {
-    const url = safeUrl(candidate.replace(/[),.;]+$/, ""));
+    const url = safeUrl(candidate.replace(TRAILING_PUNCTUATION, ""));
     if (url && found.add(url).size >= limit) break;
   }
   return [...found];
@@ -43,7 +50,7 @@ function parseEmailHtml(html: string, text: string) {
   const $ = cheerio.load(html);
   $("script,style,iframe,object,form").remove();
   const textLinks = (text.match(/https:\/\/[^\s<>"']+/g) || []).map((x) =>
-    safeUrl(x.replace(/[),.;]+$/, "")),
+    safeUrl(x.replace(TRAILING_PUNCTUATION, "")),
   );
   const links = [
     ...new Set(
@@ -158,6 +165,16 @@ export async function receiveEmail(
   },
   client?: PoolClient,
 ) {
+  // PostgreSQL cannot store U+0000; a stray one must not lose the message.
+  input = {
+    ...input,
+    messageId: dropNul(input.messageId),
+    from: dropNul(input.from),
+    subject: dropNul(input.subject),
+    text: dropNul(input.text),
+    html: dropNul(input.html),
+    rfc822MessageId: input.rfc822MessageId && dropNul(input.rfc822MessageId),
+  };
   const clean = cleanEmail(input.html, input.text);
   const key =
     input.messageId || hash(`${input.from}\n${input.subject}\n${clean.text}`);
@@ -324,7 +341,7 @@ export function extractionPrompt(timeZone: string) {
   ].join("\n");
 }
 export async function applyExtraction(emailId: string, input: Extracted) {
-  const parsed = extractionSchema.parse(input);
+  const parsed = extractionSchema.parse(withoutNul(input));
   const orders = parsed.relevant
     ? parsed.orders
         .map((o) => ({
@@ -406,7 +423,8 @@ export async function applyExtraction(emailId: string, input: Extracted) {
       const orderedAt =
         o.orderedAt &&
         /^\d{4}-\d{2}-\d{2}$/.test(o.orderedAt) &&
-        dateValue(o.orderedAt)
+        // Date.parse rolls an impossible day such as February 30 forward.
+        dateValue(o.orderedAt)?.startsWith(o.orderedAt)
           ? o.orderedAt
           : null;
       let order = (

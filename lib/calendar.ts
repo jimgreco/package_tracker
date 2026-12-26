@@ -22,6 +22,19 @@ export function instant(value: string, zone: string) {
         .toZonedDateTime(zone, { disambiguation: "reject" })
         .toInstant();
 }
+// Times the app can store and show: four-digit years in every time zone.
+// Outside this range date formatting and calendar export throw.
+const EARLIEST = Date.UTC(1000, 0, 2);
+const LATEST = Date.UTC(9999, 11, 30);
+export function supportedTime(epochMilliseconds: number) {
+  return epochMilliseconds >= EARLIEST && epochMilliseconds <= LATEST;
+}
+function supportedInstant(value: string, zone: string) {
+  const result = instant(value, zone);
+  if (!supportedTime(result.epochMilliseconds))
+    throw new Error("Delivery time is outside the supported range.");
+  return result;
+}
 export function normalizeEstimate(e: Estimate | null): Estimate | null {
   if (!e) return null;
   if (!validZone(e.timeZone)) throw new Error("Choose a valid time zone.");
@@ -37,11 +50,11 @@ export function normalizeEstimate(e: Estimate | null): Estimate | null {
     }
     return { ...e, end: e.kind === "date" ? null : e.end };
   }
-  const start = instant(e.start, e.timeZone);
+  const start = supportedInstant(e.start, e.timeZone);
   if (e.kind === "window") {
     if (
       !e.end ||
-      Temporal.Instant.compare(start, instant(e.end, e.timeZone)) >= 0
+      Temporal.Instant.compare(start, supportedInstant(e.end, e.timeZone)) >= 0
     )
       throw new Error("Delivery end time must follow the start time.");
   }
@@ -189,7 +202,13 @@ export function calendarFeed(
     "X-WR-CALNAME:Package Deliveries",
   ];
   for (const s of shipments) {
-    const e = calendarFields(s, appOrigin, timeZone);
+    let e: CalendarFields | null;
+    try {
+      e = calendarFields(s, appOrigin, timeZone);
+    } catch {
+      // One stored estimate that cannot be exported must not fail the feed.
+      continue;
+    }
     if (!e) continue;
     lines.push(
       "BEGIN:VEVENT",

@@ -2428,3 +2428,158 @@ test("admin grants paid access and free accounts use forwarding without provider
     ).length > 0,
   );
 });
+test("manual saves answer unusable estimates and identifiers with a clear 400", async () => {
+  const { POST } = await import("../app/api/[...path]/route");
+  const { sessionCookie } = await import("../lib/auth");
+  const cookie = await sessionCookie(ctx.userId);
+  const save = async (changes: Record<string, unknown>) => {
+    const response = await POST(
+      new Request("http://127.0.0.1:4317/api/shipments", {
+        method: "POST",
+        headers: {
+          Origin: "http://127.0.0.1:4317",
+          "Content-Type": "application/json",
+          Cookie: cookie,
+        },
+        body: JSON.stringify({
+          merchant: "Estimate Shop",
+          orderNumber: null,
+          orderedAt: null,
+          items: [{ name: "Lamp", quantity: 1, imageUrl: null }],
+          carrier: null,
+          trackingNumber: null,
+          trackingUrl: null,
+          status: "in_transit",
+          shippedAt: null,
+          estimate: null,
+          deliveredAt: null,
+          ...changes,
+        }),
+      }),
+      { params: Promise.resolve({ path: ["shipments"] }) },
+    );
+    return { status: response.status, body: await response.json() };
+  };
+  const estimate = (kind: string, start: string, end: string | null = null) => ({
+    estimate: { kind, start, end, timeZone: "America/New_York", label: null },
+  });
+  for (const changes of [
+    // Skipped and repeated by daylight saving in America/New_York.
+    estimate("window", "2027-03-14T02:30:00", "2027-03-14T04:00:00"),
+    estimate("window", "2026-11-01T01:30:00", "2026-11-01T03:00:00"),
+    estimate("date", "2026-02-30"),
+    estimate("date_range", "2026-12-30"),
+    estimate("point", "20261-12-30T10:00:00"),
+    estimate("point", "+275760-09-13T00:00:00Z"),
+    { deliveredAt: "0000-01-01T00:00:00Z" },
+    { orderedAt: "0000-01-01" },
+  ]) {
+    const result = await save(changes);
+    assert.equal(result.status, 400, JSON.stringify(changes));
+    assert.notEqual(
+      result.body.error,
+      "Something went wrong. Please try again.",
+    );
+  }
+  // Shaped like an asset link but not an asset id: the image is dropped.
+  const noImage = await save({
+    items: [
+      { name: "Lamp", quantity: 1, imageUrl: `/api/assets/${"-".repeat(36)}` },
+    ],
+  });
+  assert.equal(noImage.status, 201);
+  assert.equal(
+    (await shipment(noImage.body.id, ctx.householdId)).shipment.items[0]
+      .imageUrl,
+    null,
+  );
+  // PostgreSQL cannot store U+0000; it is dropped instead of failing the save.
+  const nul = await save({
+    merchant: "Nul\u0000 Shop",
+    note: "Leave at\u0000 door",
+    items: [{ name: "La\u0000mp", quantity: 1, imageUrl: null }],
+  });
+  assert.equal(nul.status, 201);
+  const saved = (await shipment(nul.body.id, ctx.householdId)).shipment;
+  assert.equal(saved.merchant, "Nul Shop");
+  assert.equal(saved.note, "Leave at door");
+  assert.equal(saved.items[0].name, "Lamp");
+});
+test("emails with NUL characters or an unusable date header are still saved", async () => {
+  const first = await receiveEmail(ctx.householdId, {
+    messageId: "nul-\u0000message",
+    from: "shop\u0000@example.invalid",
+    subject: "Shipped\u0000 today",
+    text: "Your NULSHOP order\u0000 is on the way.",
+    html: "<p>Your NULSHOP order\u0000 is on the way.</p>",
+    sentAt: "0000-01-01T00:00:00Z",
+    rfc822MessageId: "<nul\u0000@example.invalid>",
+  });
+  assert.equal(first.duplicate, false);
+  const [saved] = await query(
+    "SELECT message_key,subject,sender,body_text,body_html,sent_at,rfc822_message_id FROM source_emails WHERE id=$1",
+    [first.id],
+  );
+  assert.equal(saved.message_key, "nul-message");
+  assert.equal(saved.subject, "Shipped today");
+  assert.equal(saved.sender, "shop@example.invalid");
+  assert.equal(saved.body_text, "Your NULSHOP order is on the way.");
+  assert.equal(saved.body_html, "<p>Your NULSHOP order is on the way.</p>");
+  assert.equal(saved.sent_at, null);
+  assert.equal(saved.rfc822_message_id, "<nul@example.invalid>");
+  for (const sentAt of ["+275760-09-13T00:00:00Z", "-000001-01-01T00:00:00Z"])
+    assert.equal(
+      (
+        await receiveEmail(ctx.householdId, {
+          messageId: `odd-date:${sentAt}`,
+          from: "shop@example.invalid",
+          subject: "Shipped",
+          text: "Your order is on the way.",
+          html: "",
+          sentAt,
+        })
+      ).duplicate,
+      false,
+    );
+});
+test("extracted values the database cannot store do not fail the email", async () => {
+  const email = await incoming(
+    "odd-extraction",
+    "Odd Shop ODD100 ODDTRACK1 Kettle Your package is on the way.",
+  );
+  const value = extraction("ODDTRACK1");
+  value.orders[0].merchant = "Odd\u0000 Shop";
+  value.orders[0].orderNumber = "ODD100";
+  value.orders[0].orderedAt = "2026-02-30";
+  value.orders[0].shipments[0].items = [
+    { name: "Ket\u0000tle", quantity: 1, imageUrl: null },
+  ];
+  value.orders[0].shipments[0].evidence = "on the\u0000 way";
+  value.orders[0].shipments[0].shippedAt = "0000-01-01T00:00:00Z";
+  value.orders[0].shipments[0].statusAt = "+275760-09-13T00:00:00Z";
+  value.orders[0].shipments[0].estimate = {
+    kind: "point",
+    start: "+275760-09-13T00:00:00Z",
+    end: null,
+    timeZone: "America/New_York",
+    label: null,
+  };
+  await applyExtraction(email.id, value);
+  const [row] = await query(
+    "SELECT s.*,o.merchant,to_char(o.ordered_at,'YYYY-MM-DD') AS ordered FROM shipments s JOIN orders o ON o.id=s.order_id WHERE s.tracking_number='ODDTRACK1'",
+  );
+  assert.equal(row.merchant, "Odd Shop");
+  assert.equal(row.ordered, null);
+  assert.equal(row.items[0].name, "Kettle");
+  assert.equal(row.shipped_at, null);
+  // The unusable estimate is dropped for review rather than stored.
+  assert.equal(row.estimate, null);
+  assert.equal(row.needs_review, true);
+  assert.ok(
+    calendarFields(
+      (await shipment(row.id, ctx.householdId)).shipment,
+      "http://127.0.0.1:4317",
+      ctx.timeZone,
+    ) === null,
+  );
+});
