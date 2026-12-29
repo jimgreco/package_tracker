@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { X, Package, LoaderCircle, ArrowRight, Users } from "lucide-react";
+import { X, Package, LoaderCircle, Users } from "lucide-react";
 import type { Shipment, Estimate } from "@/lib/types";
 import { estimateLocal } from "@/lib/display";
 import {

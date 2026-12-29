@@ -74,11 +74,6 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const uuid = z.uuid();
-const json = (value: unknown, status = 200) =>
-  NextResponse.json(value, {
-    status,
-    headers: { "Cache-Control": "no-store" },
-  });
 function basic(req: Request, user: string, password: string) {
   const expected = `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`;
   if (!equal(req.headers.get("authorization") || "", expected))

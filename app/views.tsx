@@ -10,17 +10,14 @@ import {
   Copy,
   Check,
   ArrowRight,
-  ExternalLink,
   RefreshCw,
   Download,
   Users,
-  Link2,
   ShieldCheck,
   Unplug,
   Info,
-  Inbox,
 } from "lucide-react";
-import type { DashboardData, Shipment, Email, Settings } from "@/lib/types";
+import type { DashboardData, Email, Settings } from "@/lib/types";
 import { STATUS_LABEL } from "@/lib/types";
 import {
   dateLabel,

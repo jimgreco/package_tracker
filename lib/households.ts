@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { query, transaction } from "./db";
+import { transaction } from "./db";
 import { requireReal, type Context } from "./auth";
 import { AppError, randomToken, rateLimit } from "./security";
 import type { PoolClient } from "pg";

@@ -2557,21 +2557,6 @@ footer {
   color: var(--muted);
   font-size: 14px;
 }
-.auth-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 12px;
-  margin: 8px 0 22px;
-}
-.auth-divider::before,
-.auth-divider::after {
-  content: "";
-  height: 1px;
-  background: var(--line);
-  flex: 1;
-}
 .settings-card > .google-button {
   margin-bottom: 16px;
 }
