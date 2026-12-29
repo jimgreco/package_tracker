@@ -75,23 +75,6 @@ export function dayFor(s: Shipment, zone: string) {
     ? estimateLocal(s.estimate.start, s.estimate.timeZone).slice(0, 10)
     : null;
 }
-export function daysFor(s: Shipment, zone: string) {
-  const start = dayFor(s, zone);
-  if (!start) return [];
-  const end =
-    s.status === "delivered"
-      ? start
-      : s.estimate?.kind === "date_range"
-        ? s.estimate.end!
-        : start;
-  const days = [];
-  let current = new Date(start + "T12:00:00Z");
-  for (let i = 0; i < 62 && current.toISOString().slice(0, 10) <= end; i++) {
-    days.push(current.toISOString().slice(0, 10));
-    current = new Date(current.getTime() + 86400000);
-  }
-  return days;
-}
 export function since(date: string | null) {
   if (!date) return "Not yet checked";
   const minutes = Math.max(

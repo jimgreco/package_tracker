@@ -5,7 +5,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import pg from "pg";
 import { pool, query } from "../lib/db";
-import { encrypt, decrypt, hash, randomToken } from "../lib/security";
+import { decrypt, hash, randomToken } from "../lib/security";
 import { sessionCookie, type Context } from "../lib/auth";
 import {
   gmailStart,

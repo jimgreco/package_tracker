@@ -18,9 +18,7 @@ import {
   ExternalLink,
   AlertCircle,
   CheckCircle2,
-  Inbox,
   Merge,
-  ChevronLeft,
   List,
 } from "lucide-react";
 import type {
