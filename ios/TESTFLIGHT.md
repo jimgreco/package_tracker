@@ -9,8 +9,8 @@ and Calendar connection management stays on the website.
 
 ## Releasing
 
-Every push to `main` runs `release.yml`: verify (backend checks and iOS unit
-tests), then the server release and a TestFlight upload. To upload only, run
+Every push to `main` runs `release.yml`: verify (backend checks; the iOS unit
+tests run on pull requests only), then the server release and a TestFlight upload. To upload only, run
 **Release** on `main` with the server checkbox off. The build number is the Git
 commit count.
 

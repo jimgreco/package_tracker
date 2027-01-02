@@ -18,7 +18,7 @@ search; offline cards remain read-only.
 
 ## Project and configuration
 
-- Xcode 26.2 (17C52), iOS 26.2 SDK; XcodeGen is installed locally.
+- Xcode 27, iOS 27 SDK (CI and TestFlight builds run on `xcode-27`); XcodeGen is installed locally.
 - Open `ios/PorchPong.xcodeproj`; regenerate with `xcodegen generate --spec ios/project.yml`.
 - Bundle ID / callback scheme: `com.jimgreco.doorstep`.
 - Exact callback: `com.jimgreco.doorstep:/auth/callback`.
