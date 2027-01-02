@@ -21,7 +21,7 @@ jobs:
           node-version: 22
       # Shared engine: source binding, GET-only App Store Connect preflight,
       # temporary keychain and pinned existing profiles. No Apple writes.
-      - uses: jimgreco/release-tools/ios/prepare@bfd9d14bb12907b74bceaa28b7c0382fb3549ea6
+      - uses: jimgreco/release-tools/ios/prepare@17c094978c588c82c4cf2340d6e5477ea000ee7b
         with:
           policy: .github/scripts/release-policy.json
           xcode-candidates: /Applications/Xcode.app
@@ -33,11 +33,11 @@ jobs:
           keychain-password: ${{ secrets.KEYCHAIN_PASSWORD }}
       # No configure step: prepare stamps ReleaseCommit into Info.plist and the
       # engine sets CURRENT_PROJECT_VERSION to the Git commit count.
-      - uses: jimgreco/release-tools/ios/upload@bfd9d14bb12907b74bceaa28b7c0382fb3549ea6
+      - uses: jimgreco/release-tools/ios/upload@17c094978c588c82c4cf2340d6e5477ea000ee7b
         with:
           project: ios/PorchPong.xcodeproj
           scheme: PorchPong
           extra-build-settings: |
             PROVISIONING_PROFILE_SPECIFIER=@PROFILE_UUID:app@
-      - uses: jimgreco/release-tools/ios/cleanup@bfd9d14bb12907b74bceaa28b7c0382fb3549ea6
+      - uses: jimgreco/release-tools/ios/cleanup@17c094978c588c82c4cf2340d6e5477ea000ee7b
         if: always()
